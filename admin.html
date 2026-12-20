@@ -70,7 +70,9 @@ function render(){
  $("#app").innerHTML='<div class="sec-h"><h2>ออเดอร์ลูกค้า</h2><div class="rule"></div></div><div class="tabs">'+tabs+'</div>'+list;
 }
 
+let CUR=null;
 async function show(session){
+ CUR=session?session.user.id:null;
  if(!session){loginView();return;}
  const email=(session.user.email||"").toLowerCase();
  $("#who").innerHTML=esc(email)+' &nbsp;<button class="out" id="so">ออกจากระบบ</button>';
@@ -84,18 +86,18 @@ document.addEventListener("click",async ev=>{
  if(f){FILT=f.dataset.f;render();return;}
  const d=ev.target.closest("[data-del]");
  if(d&&confirm("ลบออเดอร์นี้ถาวร? ย้อนกลับไม่ได้")){
-  const {error}=await db.from("orders").delete().eq("id",d.dataset.del);
-  if(error){alert("ลบไม่สำเร็จ: "+error.message);return;}
+  const {data,error}=await db.from("orders").delete().eq("id",d.dataset.del).select("id");
+  if(error||!data||!data.length){alert("ลบไม่สำเร็จ: "+(error?error.message:"ไม่มีสิทธิ์ลบ (ตรวจ RLS ใน Supabase)"));return;}
   ORD=ORD.filter(o=>o.id!==d.dataset.del);render();
  }
 });
 document.addEventListener("change",async ev=>{
  const s=ev.target.closest("select[data-id]");if(!s)return;
- const {error}=await db.from("orders").update({status:s.value}).eq("id",s.dataset.id);
- if(error){alert("เปลี่ยนสถานะไม่สำเร็จ: "+error.message);await load();render();return;}
+ const {data,error}=await db.from("orders").update({status:s.value}).eq("id",s.dataset.id).select("id");
+ if(error||!data||!data.length){alert("เปลี่ยนสถานะไม่สำเร็จ: "+(error?error.message:"ไม่มีสิทธิ์แก้ไข (ตรวจ RLS ใน Supabase)"));await load();render();return;}
  const o=ORD.find(x=>x.id===s.dataset.id);if(o)o.status=s.value;render();
 });
 
 db.auth.getSession().then(({data})=>show(data.session));
-db.auth.onAuthStateChange((ev,session)=>{if(ev==="SIGNED_IN"||ev==="SIGNED_OUT")show(session);});
+db.auth.onAuthStateChange((ev,session)=>{if(ev==="SIGNED_OUT"||(ev==="SIGNED_IN"&&session&&session.user.id!==CUR))show(session);});
 </script></body></html>
