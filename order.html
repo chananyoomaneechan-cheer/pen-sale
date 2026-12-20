@@ -4,7 +4,7 @@
 <div class="contact" id="contact"></div>
 <form class="fm" id="f" novalidate>
 <label class="req" for="pid">สินค้า</label><select id="pid"></select>
-<div id="colorBox" hidden><label for="color">สีของเซ็ต</label><select id="color"><option>ดำ</option><option>เขียวเข้ม</option><option>น้ำเงินเข้ม</option></select></div>
+<label class="req" for="color">สี</label><select id="color"></select>
 <label class="req" for="qty">จำนวน</label><input id="qty" type="number" min="1" max="20" value="1" inputmode="numeric">
 <label class="req" for="nm">ชื่อผู้รับ</label><input id="nm" autocomplete="name" maxlength="100">
 <label class="req" for="tel">เบอร์โทรศัพท์</label><input id="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="08X-XXX-XXXX">
@@ -19,13 +19,23 @@
 <script src="assets/app.js"></script>
 <script>
 let P=[],S={};
-function total(){const p=P.find(x=>x.id===$("#pid").value),q=Math.max(1,parseInt($("#qty").value)||1);$("#tot").textContent=p?baht(p.price*q):"-";}
-function sync(){const id=$("#pid").value;$("#colorBox").hidden=id!=="ecrin";$("#engHint").textContent=id==="ecrin"?(S.engrave_note||""):"";total();}
+const curP=()=>P.find(x=>x.id===$("#pid").value);
+function total(){const p=curP(),q=Math.max(1,parseInt($("#qty").value)||1);$("#tot").textContent=p?baht(p.price*q):"-";}
+function fillColors(keepSku){
+ const p=curP();if(!p){$("#color").innerHTML="";return;}
+ $("#color").innerHTML=p.variants.map(v=>'<option value="'+esc(v.sku)+'"'+(v.stock<=0?" disabled":"")+'>'+esc(v.color_name)+(v.stock<=0?" (หมดชั่วคราว)":"")+'</option>').join("");
+ const ok=p.variants.find(v=>v.sku===keepSku&&v.stock>0)||p.variants.find(v=>v.stock>0);
+ if(ok)$("#color").value=ok.sku;
+}
+function sync(){$("#engHint").textContent=$("#pid").value==="ecrin"?(S.engrave_note||""):"";total();}
 loadData().then(({products,settings:s})=>{
  P=products;S=s;chrome(s,"o");
  $("#pid").innerHTML=P.map(p=>'<option value="'+esc(p.id)+'"'+(p.stock<=0?" disabled":"")+'>'+esc(p.name)+' · '+esc(p.type)+' · '+baht(p.price)+(p.stock<=0?" (หมดชั่วคราว)":"")+'</option>').join("");
- const want=new URLSearchParams(location.search).get("id");
- if(want&&P.some(p=>p.id===want&&p.stock>0))$("#pid").value=want;
+ const q=new URLSearchParams(location.search),wantSku=q.get("sku"),wantId=q.get("id");
+ const byId=P.find(p=>p.id===wantId&&p.stock>0),bySku=P.find(p=>p.variants.some(v=>v.sku===wantSku));
+ const first=bySku||byId;
+ if(first)$("#pid").value=first.id;
+ fillColors(wantSku);
  const c=[];
  if(s.line_id)c.push('<a href="'+lineUrl(s.line_id)+'" target="_blank" rel="noopener"><small>แอดไลน์</small><b>'+esc(s.line_id)+'</b></a>');
  if(s.phone)c.push('<a href="tel:'+esc(String(s.phone).replace(/[^0-9+]/g,""))+'"><small>โทรหาเรา</small><b>'+esc(s.phone)+'</b></a>');
@@ -33,7 +43,7 @@ loadData().then(({products,settings:s})=>{
  $("#notes").innerHTML=[s.shipping_note,s.payment_note].filter(Boolean).map(t=>"<p>"+esc(t)+"</p>").join("");
  sync();
 }).catch(e=>fail($("main"),e));
-$("#pid").onchange=sync;$("#qty").oninput=total;
+$("#pid").onchange=()=>{fillColors();sync();};$("#qty").oninput=total;
 $("#f").addEventListener("submit",async ev=>{
  ev.preventDefault();
  const res=$("#res"),go=$("#go");res.innerHTML="";
@@ -42,16 +52,14 @@ $("#f").addEventListener("submit",async ev=>{
  const qty=parseInt(v("qty"));
  if(!v("nm")||!v("addr")||!(qty>=1)){res.innerHTML='<div class="msg err">กรุณากรอกชื่อ ที่อยู่ และจำนวนให้ครบ</div>';return;}
  if(!/^[0-9+\- ]{9,15}$/.test(v("tel"))){res.innerHTML='<div class="msg err">เบอร์โทรศัพท์ไม่ถูกต้อง</div>';return;}
- const p=P.find(x=>x.id===v("pid"));if(!p){res.innerHTML='<div class="msg err">กรุณาเลือกสินค้า</div>';return;}
- let note=v("note");if(p.id==="ecrin")note=("สี: "+v("color")+(note?" | "+note:""));
- const body={product:p.name+" ("+p.id+")",qty,name:v("nm"),phone:v("tel"),address:v("addr"),engrave:v("eng"),note};
+ const p=curP(),sku=$("#color").value;
+ if(!p||!sku){res.innerHTML='<div class="msg err">กรุณาเลือกสินค้าและสี</div>';return;}
+ const body={sku,quantity:qty,customer_name:v("nm"),phone:v("tel"),address:v("addr"),engraving_name:v("eng")||null,notes:v("note")||null};
  go.disabled=true;go.textContent="กำลังส่ง...";
  try{
-  if(!API_URL)throw new Error("ยังไม่ได้ตั้งค่า API_URL ใน assets/app.js");
-  const r=await fetch(API_URL,{method:"POST",body:JSON.stringify(body)});
-  const j=await r.json();
-  if(!j.ok)throw new Error(j.error||"ส่งไม่สำเร็จ");
-  $("#f").reset();sync();
+  const r=await sb("orders",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error("รหัส "+r.status);
+  $("#f").reset();fillColors();sync();
   res.innerHTML='<div class="msg ok">ได้รับคำสั่งซื้อเรียบร้อยแล้ว ขอบคุณครับ/ค่ะ ทีมงานจะติดต่อกลับเพื่อยืนยันและแจ้งช่องทางชำระเงิน</div>';
  }catch(e){
   res.innerHTML='<div class="msg err">ส่งคำสั่งซื้อไม่สำเร็จ ('+esc(e.message)+') กรุณาลองใหม่ หรือทักไลน์ '+esc(S.line_id||"")+' เพื่อสั่งซื้อโดยตรง</div>';

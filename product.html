@@ -5,22 +5,36 @@
 <script>
 loadData().then(({products,settings:s})=>{
  chrome(s,"c");
- const id=new URLSearchParams(location.search).get("id");
- const p=products.find(x=>x.id===id);
+ const q=new URLSearchParams(location.search);
+ const wantSku=q.get("sku");
+ const p=products.find(x=>x.id===q.get("id"))||products.find(x=>x.variants.some(v=>v.sku===wantSku));
  if(!p){$("#main").innerHTML='<div class="state">ไม่พบสินค้านี้<br><br><a class="btn" href="collection.html">กลับไปคอลเลกชัน</a></div>';return;}
  document.title=p.name+" · "+p.type;
- const out=p.stock<=0, oh="order.html?id="+encodeURIComponent(p.id);
  const imgs=p.images.map(i=>IMG_DIR+i);
- const btn=out?'<span class="btn off">หมดชั่วคราว</span>':'<a class="btn solid" href="'+oh+'">สั่งซื้อด้ามนี้</a>';
+ let cur=p.variants.find(v=>v.sku===wantSku)||p.variants.find(v=>v.stock>0)||p.variants[0];
+ const dots=p.variants.map(v=>'<button type="button" class="dot'+(v.stock<=0?" out":"")+'" data-sku="'+esc(v.sku)+'" style="--c:'+esc(v.color_hex||"#777")+'" aria-label="'+esc(v.color_name)+'" title="'+esc(v.color_name)+(v.stock<=0?" (หมดชั่วคราว)":"")+'"></button>').join("");
  $("#main").innerHTML='<div class="crumb"><a href="collection.html">คอลเลกชัน</a> / '+esc(p.name)+'</div><div class="pd fade"><div class="gal"><img id="big" src="'+esc(imgs[0]||"")+'" alt="'+esc(p.name)+'">'+
   (imgs.length>1?'<div class="thumbs">'+imgs.map((u,i)=>'<img src="'+esc(u)+'" class="'+(i?"":"on")+'" alt="">').join("")+'</div>':"")+'</div><div>'+
-  '<h1>'+esc(p.name)+'</h1><div class="tp">'+esc(p.type)+'</div><div class="pr serif">'+baht(p.price)+(out?' <small style="color:#e8a595;font-size:.9rem">· หมดชั่วคราว</small>':'')+'</div>'+
+  '<h1>'+esc(p.name)+'</h1><div class="tp">'+esc(p.type)+'</div><div class="pr serif">'+baht(p.price)+' <small id="oos" style="color:#e8a595;font-size:.9rem"></small></div>'+
   '<p class="desc">'+esc(p.description)+'</p>'+
+  '<div class="colors"><small>เลือกสี</small><div class="sw" id="sw">'+dots+'</div><span id="cn"></span></div>'+
   '<div class="box"><small>เหมาะกับ</small><span>'+esc(p.for_whom)+'</span></div>'+
   '<div class="box"><small>ช่วงเวลาของด้ามนี้</small><span>'+esc(p.scene)+'</span></div>'+
   '<ul class="feat">'+p.features.map(f=>'<li>'+esc(f)+'</li>').join("")+'</ul>'+
-  '<div id="cta">'+btn+'</div><p class="hint" style="margin-top:14px">'+esc(s.shipping_note||"")+'</p></div></div>'+
-  '<div class="stickybar"><span class="serif" style="color:var(--gold2)">'+esc(p.name)+' · '+baht(p.price)+'</span>'+btn+'</div>';
+  '<div id="cta"></div><p class="hint" style="margin-top:14px">'+esc(s.shipping_note||"")+'</p></div></div>'+
+  '<div class="stickybar"><span class="serif" style="color:var(--gold2)">'+esc(p.name)+' · '+baht(p.price)+'</span><span id="sbtn"></span></div>';
+ function pick(v){
+  cur=v;
+  document.querySelectorAll(".dot").forEach(d=>d.classList.toggle("on",d.dataset.sku===v.sku));
+  $("#cn").textContent=v.color_name+(v.stock<=0?" · หมดชั่วคราว":"");
+  $("#oos").textContent=v.stock<=0?"· หมดชั่วคราว":"";
+  if(v.image){$("#big").src=IMG_DIR+v.image;document.querySelectorAll(".thumbs img").forEach(x=>x.classList.remove("on"));}
+  else if(imgs[0]){$("#big").src=imgs[0];document.querySelectorAll(".thumbs img").forEach((x,i)=>x.classList.toggle("on",i===0));}
+  const btn=v.stock<=0?'<span class="btn off">หมดชั่วคราว</span>':'<a class="btn solid" href="order.html?sku='+encodeURIComponent(v.sku)+'">สั่งซื้อด้ามนี้</a>';
+  $("#cta").innerHTML=btn;$("#sbtn").innerHTML=btn;
+ }
+ document.querySelectorAll(".dot").forEach(d=>d.onclick=()=>pick(p.variants.find(v=>v.sku===d.dataset.sku)));
  document.querySelectorAll(".thumbs img").forEach(t=>t.onclick=()=>{$("#big").src=t.src;document.querySelectorAll(".thumbs img").forEach(x=>x.classList.toggle("on",x===t));});
+ pick(cur);
 }).catch(e=>fail($("#main"),e));
 </script></body></html>

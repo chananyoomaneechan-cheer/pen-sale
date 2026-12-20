@@ -100,3 +100,14 @@ section{padding:72px 0}
 .fade{animation:f .7s both}
 @keyframes f{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* color swatches */
+.card .cl{color:var(--muted);font-size:.82rem}
+.colors{margin:0 0 22px}
+.colors small{display:block;color:var(--gold);letter-spacing:.15em;font-size:.75rem;margin-bottom:10px}
+.sw{display:flex;gap:14px;flex-wrap:wrap}
+.dot{width:34px;height:34px;border-radius:50%;background:var(--c);border:2px solid #4a4339;cursor:pointer;padding:0;position:relative;transition:.2s}
+.dot:hover{border-color:var(--gold)}
+.dot.on{border-color:var(--gold2);box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--gold)}
+.dot.out{opacity:.35}
+.dot.out::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--muted);transform:rotate(45deg)}
+#cn{display:block;margin-top:10px;color:#d8d0c3;font-size:.95rem}
