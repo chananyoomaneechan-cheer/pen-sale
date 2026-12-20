@@ -1,0 +1,101 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0d0c0b"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500&family=Noto+Serif+Thai:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/style.css"><title>แอดมิน · ออเดอร์</title>
+<style>
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 22px}
+.tabs button{background:transparent;border:1px solid var(--line);color:var(--muted);padding:8px 16px;font:inherit;font-size:.92rem;cursor:pointer;border-radius:2px}
+.tabs button.on{border-color:var(--gold);color:var(--gold2)}
+.tabs b{font-weight:500;margin-left:6px;color:var(--gold)}
+.ord{background:var(--card);border:1px solid var(--line);padding:18px 20px;margin-bottom:14px;display:grid;gap:6px}
+.ord .top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
+.ord .pd1{font-family:'Noto Serif Thai',serif;color:var(--gold2);font-size:1.1rem}
+.ord .dt{color:var(--muted);font-size:.85rem}
+.ord .row{font-size:.95rem;color:#d8d0c3}
+.ord .row small{color:var(--gold);letter-spacing:.1em;margin-right:8px;font-size:.75rem}
+.ord .act{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.ord select{padding:9px 12px;background:var(--bg2);border:1px solid var(--line);color:var(--text);font:inherit;font-size:.95rem;border-radius:2px}
+.ord .del{background:transparent;border:1px solid var(--line);color:#e8a595;padding:8px 14px;font:inherit;font-size:.85rem;cursor:pointer;border-radius:2px}
+.ord.new{border-left:3px solid var(--gold)}
+.lg{max-width:420px;margin:0 auto;display:grid;gap:14px}
+.lg input{width:100%;padding:13px 14px;background:var(--card);border:1px solid var(--line);color:var(--text);font:inherit;font-size:16px;border-radius:2px}
+.out{background:transparent;border:0;color:var(--muted);font:inherit;cursor:pointer;text-decoration:underline}
+</style></head>
+<body><header class="hdr"><div class="wrap"><span class="logo">ADMIN</span><span class="nav" id="who"></span></div></header>
+<main><section><div class="wrap" id="app"><div class="state">กำลังโหลด...</div></div></section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/app.js"></script>
+<script>
+const ADMIN_EMAIL="chananyoomaneechan@gmail.com";
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const ST={new:"ใหม่",paid:"ชำระแล้ว",shipped:"จัดส่งแล้ว",done:"เสร็จสิ้น",cancelled:"ยกเลิก"};
+let ORD=[],FILT="all";
+const back=()=>location.origin+location.pathname;
+
+function loginView(msg){
+ $("#who").innerHTML="";
+ $("#app").innerHTML='<div class="sec-h"><h2>เข้าสู่ระบบแอดมิน</h2><div class="rule"></div></div><div class="lg">'+
+  '<button class="btn solid" id="g">เข้าสู่ระบบด้วย Google</button>'+
+  '<div class="hint" style="text-align:center">หรือรับลิงก์เข้าสู่ระบบทางอีเมล</div>'+
+  '<input id="em" type="email" placeholder="อีเมลแอดมิน" autocomplete="email">'+
+  '<button class="btn" id="ml">ส่งลิงก์เข้าอีเมล</button>'+
+  '<div id="lm">'+(msg||"")+'</div></div>';
+ $("#g").onclick=async()=>{const {error}=await db.auth.signInWithOAuth({provider:"google",options:{redirectTo:back()}});if(error)$("#lm").innerHTML='<div class="msg err">'+esc(error.message)+'</div>';};
+ $("#ml").onclick=async()=>{
+  const e=$("#em").value.trim().toLowerCase();
+  if(e!==ADMIN_EMAIL){$("#lm").innerHTML='<div class="msg err">อีเมลนี้ไม่มีสิทธิ์แอดมิน</div>';return;}
+  const {error}=await db.auth.signInWithOtp({email:e,options:{emailRedirectTo:back()}});
+  $("#lm").innerHTML=error?'<div class="msg err">'+esc(error.message)+'</div>':'<div class="msg ok">ส่งลิงก์ไปที่อีเมลแล้ว เปิดลิงก์ในอีเมลเพื่อเข้าสู่ระบบ</div>';
+ };
+}
+
+async function load(){
+ const {data,error}=await db.from("orders").select("*,product_variants(color_name,products(name,price))").order("created_at",{ascending:false});
+ if(error)throw error;
+ ORD=data||[];
+}
+
+function render(){
+ const cnt=k=>k==="all"?ORD.length:ORD.filter(o=>o.status===k).length;
+ const tabs=["all",...Object.keys(ST)].map(k=>'<button data-f="'+k+'" class="'+(FILT===k?"on":"")+'">'+(k==="all"?"ทั้งหมด":ST[k])+'<b>'+cnt(k)+'</b></button>').join("");
+ const list=ORD.filter(o=>FILT==="all"||o.status===FILT).map(o=>{
+  const v=o.product_variants||{},p=v.products||{},total=(p.price||0)*o.quantity;
+  const dt=new Date(o.created_at).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"short"});
+  return '<div class="ord '+(o.status==="new"?"new":"")+'"><div class="top"><span class="pd1">'+esc(p.name||"?")+' · '+esc(v.color_name||o.sku)+' × '+o.quantity+'</span><span class="dt">'+esc(dt)+'</span></div>'+
+   '<div class="row"><small>SKU</small>'+esc(o.sku)+(total?' &nbsp;·&nbsp; <small>ยอด</small>'+baht(total):"")+'</div>'+
+   '<div class="row"><small>ผู้รับ</small>'+esc(o.customer_name)+' &nbsp;·&nbsp; <a href="tel:'+esc(String(o.phone).replace(/[^0-9+]/g,""))+'" style="color:var(--gold2)">'+esc(o.phone)+'</a></div>'+
+   '<div class="row"><small>ที่อยู่</small>'+esc(o.address)+'</div>'+
+   (o.engraving_name?'<div class="row"><small>แกะชื่อ</small>'+esc(o.engraving_name)+'</div>':"")+
+   (o.notes?'<div class="row"><small>หมายเหตุ</small>'+esc(o.notes)+'</div>':"")+
+   '<div class="act"><select data-id="'+esc(o.id)+'">'+Object.entries(ST).map(([k,t])=>'<option value="'+k+'"'+(o.status===k?" selected":"")+'>'+t+'</option>').join("")+'</select>'+
+   '<button class="del" data-del="'+esc(o.id)+'">ลบ</button></div></div>';
+ }).join("")||'<div class="state">ไม่มีออเดอร์ในหมวดนี้</div>';
+ $("#app").innerHTML='<div class="sec-h"><h2>ออเดอร์ลูกค้า</h2><div class="rule"></div></div><div class="tabs">'+tabs+'</div>'+list;
+}
+
+async function show(session){
+ if(!session){loginView();return;}
+ const email=(session.user.email||"").toLowerCase();
+ $("#who").innerHTML=esc(email)+' &nbsp;<button class="out" id="so">ออกจากระบบ</button>';
+ $("#so").onclick=async()=>{await db.auth.signOut();};
+ if(email!==ADMIN_EMAIL){$("#app").innerHTML='<div class="state">บัญชีนี้ไม่มีสิทธิ์เข้าหน้าแอดมิน<br><small>'+esc(email)+'</small></div>';return;}
+ try{await load();render();}catch(e){$("#app").innerHTML='<div class="state">โหลดออเดอร์ไม่สำเร็จ<br><small>'+esc(e.message)+'</small></div>';}
+}
+
+document.addEventListener("click",async ev=>{
+ const f=ev.target.closest("[data-f]");
+ if(f){FILT=f.dataset.f;render();return;}
+ const d=ev.target.closest("[data-del]");
+ if(d&&confirm("ลบออเดอร์นี้ถาวร? ย้อนกลับไม่ได้")){
+  const {error}=await db.from("orders").delete().eq("id",d.dataset.del);
+  if(error){alert("ลบไม่สำเร็จ: "+error.message);return;}
+  ORD=ORD.filter(o=>o.id!==d.dataset.del);render();
+ }
+});
+document.addEventListener("change",async ev=>{
+ const s=ev.target.closest("select[data-id]");if(!s)return;
+ const {error}=await db.from("orders").update({status:s.value}).eq("id",s.dataset.id);
+ if(error){alert("เปลี่ยนสถานะไม่สำเร็จ: "+error.message);await load();render();return;}
+ const o=ORD.find(x=>x.id===s.dataset.id);if(o)o.status=s.value;render();
+});
+
+db.auth.getSession().then(({data})=>show(data.session));
+db.auth.onAuthStateChange((ev,session)=>{if(ev==="SIGNED_IN"||ev==="SIGNED_OUT")show(session);});
+</script></body></html>
